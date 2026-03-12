@@ -19,6 +19,9 @@
 package org.apache.flink.training.exercises.ridesandfares;
 
 import org.apache.flink.api.common.JobExecutionResult;
+import org.apache.flink.api.common.state.StateDescriptor;
+import org.apache.flink.api.common.state.ValueState;
+import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
@@ -99,19 +102,43 @@ public class RidesAndFaresExercise {
     public static class EnrichmentFunction
             extends RichCoFlatMapFunction<TaxiRide, TaxiFare, RideAndFare> {
 
+        ValueState<TaxiRide> taxiRideValueState;
+        ValueState<TaxiFare> taxiFareValueState;
+
         @Override
         public void open(Configuration config) throws Exception {
-            throw new MissingSolutionException();
+            // need to map taxi ride and taxi fare objects
+            ValueStateDescriptor<TaxiRide> taxiRideValueStateDescriptor = new ValueStateDescriptor<>("ride", TaxiRide.class);
+            taxiRideValueState = getRuntimeContext().getState(taxiRideValueStateDescriptor);
+
+            ValueStateDescriptor<TaxiFare> taxiFareValueStateDescriptor = new ValueStateDescriptor<>("fare", TaxiFare.class);
+            taxiFareValueState = getRuntimeContext().getState(taxiFareValueStateDescriptor);
         }
 
         @Override
         public void flatMap1(TaxiRide ride, Collector<RideAndFare> out) throws Exception {
-            throw new MissingSolutionException();
+            TaxiFare fare = taxiFareValueState.value();
+
+            if (fare == null) {
+                // fare not arrived
+                taxiRideValueState.update(ride);
+            } else {
+                // merge
+                taxiFareValueState.clear();
+                out.collect(new RideAndFare(ride, fare));
+            }
         }
 
         @Override
         public void flatMap2(TaxiFare fare, Collector<RideAndFare> out) throws Exception {
-            throw new MissingSolutionException();
+            TaxiRide ride = taxiRideValueState.value();
+
+            if (ride == null) {
+                taxiFareValueState.update(fare);
+            } else {
+                taxiRideValueState.clear();
+                out.collect(new RideAndFare(ride, fare));
+            }
         }
     }
 }
